@@ -4,6 +4,9 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>互动贺卡生成器</title>
+<meta name="description" content="12+种现成样式，拆信封/开礼盒/翻卡片/刮刮乐/展卷轴，一键生成互动贺卡链接">
+<meta property="og:title" content="✨ 互动贺卡生成器 ✨">
+<meta property="og:description" content="选样式、填祝福、生成链接发给TA，拆开有烟花和音乐">
 <style>
   * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
   body { font-family:"PingFang SC","Microsoft YaHei",sans-serif; min-height:100vh; overflow-x:hidden;
@@ -230,12 +233,14 @@
       <input id="inTo" placeholder="送给谁，例如：小明" maxlength="20" value="小明">
       <textarea id="inMsg" placeholder="祝福语" maxlength="300" style="margin-top:10px"></textarea>
       <div class="tpls" id="tpls"></div>
+      <button class="btn" id="diceBtn" style="margin-top:10px">🎲 换一句祝福</button>
       <input id="inFrom" placeholder="你的署名，例如：毛毛" maxlength="20" value="毛毛" style="margin-top:10px">
       <button class="btn bigbtn" id="previewBtn">👀 点我看效果</button>
       <button class="btn bigbtn" id="genBtn">🔗 生成链接发给TA</button>
       <div class="linkbox" id="linkbox">
         <input id="outLink" readonly>
         <button class="btn" id="copyBtn">📋 复制链接</button>
+        <button class="btn" id="copyTextBtn">💬 复制分享文案</button>
         <p class="hint">把链接发给对方，点开就能拆啦</p>
       </div>
       <details class="adv">
@@ -284,10 +289,18 @@
             </select>
           </div>
         </div>
+        <label>🏷️ 大图标贴纸</label>
+        <div class="grid" id="stickerGrid"></div>
         <label>📷 照片（可选，粘贴图片链接）</label>
         <input id="inPhoto" placeholder="https://… 图片直链">
+        <label>📸 或者从手机选照片（仅预览和海报，分享请用图片链接）</label>
+        <input type="file" id="inPhotoFile" accept="image/*">
         <div id="photoPreview"><img id="photoPreviewImg" alt="照片预览"></div>
       </details>
+      <div id="historyBox" style="display:none;margin-top:16px">
+        <label>🗂️ 我做过的贺卡</label>
+        <div id="historyList"></div>
+      </div>
     </div>
   </div>
   <div id="cardView">
@@ -355,7 +368,8 @@
     bg: params.get("bg") || "theme",
     font: params.get("font") || "default",
     music: params.get("music") || "theme",
-    photo: params.get("photo") || ""
+    photo: params.get("photo") || "",
+    icon: params.get("icon") || ""
   };
   if (!THEMES[cfg.t]) cfg.t = "newyear";
   function applyLook(){
@@ -494,7 +508,7 @@
   }
   function buildStage(){
     var stage = document.getElementById("stage");
-    var icon = THEMES[cfg.t].icon;
+    var icon = cfg.icon || THEMES[cfg.t].icon;
     stage.style.display = "block";
     var photoImg = cfg.photo ? '<img src="' + cfg.photo.replace(/"/g,"") + '" alt="">' : "";
     if (cfg.mode === "gift") {
@@ -587,7 +601,7 @@
     document.getElementById("actions").style.display = "none";
     var letter = document.getElementById("letter");
     letter.classList.remove("show");
-    document.getElementById("bigIcon").textContent = THEMES[cfg.t].icon;
+    document.getElementById("bigIcon").textContent = cfg.icon || THEMES[cfg.t].icon;
     document.getElementById("envTo").textContent = "💌 致 " + to;
     document.getElementById("envTo").style.display = "block";
     document.getElementById("envTip").style.display = "block";
@@ -692,7 +706,19 @@
     { n:"落日告白", d:"翻卡片 · 落日", i:"🌇", g:"linear-gradient(150deg,#93355d,#f4a261)",
       c:{t:"love",mode:"flip",skin:"gold",bg:"sunset",font:"hand",music:"soft"} },
     { n:"暗夜高级", d:"拆信封 · 暗夜", i:"🌑", g:"linear-gradient(150deg,#3a3a3a,#000)",
-      c:{t:"newyear",mode:"envelope",skin:"white",bg:"dark",font:"serif",music:"soft"} }
+      c:{t:"newyear",mode:"envelope",skin:"white",bg:"dark",font:"serif",music:"soft"} },
+    { n:"牛皮纸情书", d:"拆信封 · 复古", i:"✉️", g:"linear-gradient(150deg,#c8a06d,#8a6239)",
+      c:{t:"love",mode:"envelope",skin:"kraft",bg:"theme",font:"hand",music:"soft"} },
+    { n:"薄荷清新", d:"翻卡片 · 薄荷", i:"🍃", g:"linear-gradient(150deg,#6ee7b7,#059669)",
+      c:{t:"grad",mode:"flip",skin:"jade",bg:"mint",font:"round",music:"happy"} },
+    { n:"雪原圣诞卡", d:"翻卡片 · 雪原", i:"☃️", g:"linear-gradient(150deg,#a8c8ec,#5aa9e6)",
+      c:{t:"xmas",mode:"flip",skin:"white",bg:"snow",font:"round",music:"theme"} },
+    { n:"婚礼卷轴", d:"展卷轴 · 结婚", i:"📜", g:"linear-gradient(150deg,#e8c97a,#b45309)",
+      c:{t:"wedding",mode:"scroll",skin:"gold",bg:"theme",font:"serif",music:"theme"} },
+    { n:"新年刮刮乐", d:"刮涂层 · 新年", i:"🧨", g:"linear-gradient(150deg,#ff5252,#8f0f14)",
+      c:{t:"newyear",mode:"scratch",skin:"gold",bg:"theme",font:"round",music:"happy"} },
+    { n:"星空礼盒", d:"开礼盒 · 星空", i:"🎇", g:"linear-gradient(150deg,#39406e,#111736)",
+      c:{t:"birthday",mode:"gift",skin:"starry",bg:"starry",font:"round",music:"happy"} }
   ];
   var presetGrid = document.getElementById("presetGrid");
   function syncControls(){
@@ -778,17 +804,83 @@
     if (cfg.bg !== "theme") q.set("bg", cfg.bg);
     if (cfg.font !== "default") q.set("font", cfg.font);
     if (cfg.music !== "theme") q.set("music", cfg.music);
+    if (cfg.icon) q.set("icon", cfg.icon);
     if (photoInput.value.trim()) q.set("photo", photoInput.value.trim());
     if (f.to) q.set("to", f.to);
     if (f.msg) q.set("msg", f.msg);
     if (f.from) q.set("from", f.from);
     var base = location.href.split("?")[0].split("#")[0];
-    document.getElementById("outLink").value = base + "?" + q.toString();
+    var finalUrl = base + "?" + q.toString();
+    document.getElementById("outLink").value = finalUrl;
     document.getElementById("linkbox").style.display = "block";
+    try {
+      var hist = JSON.parse(localStorage.getItem("cardHistory") || "[]");
+      hist.unshift({ to: f.to || "朋友", url: finalUrl,
+                     date: new Date().toLocaleDateString("zh-CN") });
+      localStorage.setItem("cardHistory", JSON.stringify(hist.slice(0,20)));
+      renderHistory();
+    } catch(e){}
     if (location.protocol === "file:" || location.origin === "null") {
       document.querySelector(".hint").textContent =
         "本地预览时链接还不能发给别人，部署上线后生成的链接就能直接分享啦；先点上面的「预览效果」看成品";
     }
+  });
+  var ALL_MSGS = [].concat.apply([], Object.values(TEMPLATES));
+  document.getElementById("diceBtn").addEventListener("click", function(){
+    var pool = TEMPLATES[cfg.t] || ALL_MSGS;
+    document.getElementById("inMsg").value = pool[Math.floor(Math.random()*pool.length)];
+  });
+  var STICKERS = ["","🧧","💗","🎂","🌹","⭐","🐱","🐶","🦄","🍰","🎈","💎","🌙"];
+  var stickerGrid = document.getElementById("stickerGrid");
+  STICKERS.forEach(function(st){
+    var b = document.createElement("button");
+    b.textContent = st || "默认";
+    b.style.fontSize = st ? "20px" : "13px";
+    if (st === cfg.icon) b.classList.add("active");
+    b.addEventListener("click", function(){
+      stickerGrid.querySelectorAll("button").forEach(function(x){ x.classList.remove("active"); });
+      b.classList.add("active"); cfg.icon = st;
+    });
+    stickerGrid.appendChild(b);
+  });
+  document.getElementById("inPhotoFile").addEventListener("change", function(){
+    var file = this.files[0]; if (!file) return;
+    var img = new Image();
+    img.onload = function(){
+      var c = document.createElement("canvas");
+      var scale = Math.min(1, 640 / img.width);
+      c.width = img.width * scale; c.height = img.height * scale;
+      c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+      cfg.photo = c.toDataURL("image/jpeg", .82);
+      document.getElementById("photoPreviewImg").src = cfg.photo;
+      document.getElementById("photoPreview").style.display = "block";
+      URL.revokeObjectURL(img.src);
+    };
+    img.src = URL.createObjectURL(file);
+  });
+  function renderHistory(){
+    var list = [];
+    try { list = JSON.parse(localStorage.getItem("cardHistory") || "[]"); } catch(e){}
+    var box = document.getElementById("historyBox");
+    if (!list.length){ box.style.display = "none"; return; }
+    box.style.display = "block";
+    var el = document.getElementById("historyList"); el.innerHTML = "";
+    list.slice(0,8).forEach(function(h){
+      var b = document.createElement("button");
+      b.className = "btn"; b.style.marginTop = "8px"; b.style.fontSize = "14px";
+      b.textContent = "💌 给" + h.to + "的贺卡 · " + h.date;
+      b.addEventListener("click", function(){ location.href = h.url; });
+      el.appendChild(b);
+    });
+  }
+  renderHistory();
+  document.getElementById("copyTextBtn").addEventListener("click", function(){
+    var f = readForm();
+    var text = "💌 " + (f.to || "你") + "，我给你做了一张互动贺卡，点开拆开看看 👉 " +
+               document.getElementById("outLink").value;
+    var done = function(){ document.getElementById("copyTextBtn").textContent = "文案已复制 ✓"; };
+    if (navigator.clipboard) navigator.clipboard.writeText(text).then(done, done);
+    else done();
   });
   document.getElementById("copyBtn").addEventListener("click", function(){
     var input = document.getElementById("outLink");
