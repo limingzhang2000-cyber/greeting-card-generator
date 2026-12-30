@@ -473,7 +473,7 @@
       var o = audioCtx.createOscillator(), g = audioCtx.createGain();
       o.type = track.wave; o.frequency.value = notes[i % notes.length];
       g.gain.setValueAtTime(.0001, audioCtx.currentTime);
-      g.gain.exponentialRampToValueAtTime(.14, audioCtx.currentTime + .06);
+      g.gain.exponentialRampToValueAtTime(.3, audioCtx.currentTime + .06);
       g.gain.exponentialRampToValueAtTime(.0001, audioCtx.currentTime + .85);
       o.connect(g); g.connect(audioCtx.destination);
       o.start(); o.stop(audioCtx.currentTime + .9);
@@ -642,7 +642,7 @@
         '<div class="env-back"></div><div class="env-letter-peek">' + (photoImg || icon) + '</div>' +
         '<div class="env-front"><div class="env-bottom"></div></div><div class="env-flap"></div>' +
         '<div class="seal">' + icon + '</div></div></div>';
-      document.getElementById("envTip").textContent = "👆 点一下信封，拆开看看";
+      document.getElementById("envTip").textContent = "👆 点一下信封拆开（记得开声音、关静音开关🔊）";
       document.getElementById("envScene").onclick = function(){
         document.getElementById("envelope").classList.add("open"); reveal();
       };
@@ -669,6 +669,8 @@
       pol.style.display = "block";
     } else pol.style.display = "none";
     document.title = "一封给" + to + "的贺卡";
+    var mb = document.getElementById("musicBtn");
+    mb.style.display = "block"; mb.textContent = "🎵";
     buildStage();
   }
 
