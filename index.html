@@ -425,10 +425,11 @@
     icon: params.get("icon") || "",
     audio: params.get("audio") || "",
     song: params.get("song") || "",
-    vp: params.get("vp") || "gentle",
+    vp: params.get("vp") || "baidu",
     pitch: parseFloat(params.get("pitch") || "1.1"),
     rate: parseFloat(params.get("rate") || "0.92"),
-    voice: params.get("voice") || ""
+    voice: params.get("voice") || "",
+    engine: params.get("engine") || "baidu"
   };
   if (!THEMES[cfg.t]) cfg.t = "newyear";
   function applyLook(){
@@ -694,16 +695,38 @@
     this.textContent = "🎉 祝福已收下，好运+10086";
   });
   var VOICE_PRESETS = [
-    { id:"gentle", n:"🌸 温柔女声", pitch:1.15, rate:.9 },
-    { id:"lively", n:"🎀 活泼少女", pitch:1.45, rate:1.05 },
-    { id:"cute",   n:"🧸 可爱童声", pitch:1.8,  rate:1.0 },
-    { id:"steady", n:"🎩 沉稳男声", pitch:.75,  rate:.88 },
-    { id:"sunny",  n:"☀️ 阳光少年", pitch:1.0,  rate:1.02 },
-    { id:"anchor", n:"📺 播音腔",   pitch:.95,  rate:.95 },
-    { id:"soft",   n:"🌙 轻声细语", pitch:1.25, rate:.78 },
-    { id:"story",  n:"📖 讲故事",   pitch:1.05, rate:.82 }
+    { id:"baidu", n:"🌸 真人感女声", pitch:1.1, rate:.92, engine:"baidu" },
+    { id:"youdao", n:"🎧 清晰女声", pitch:1.1, rate:.95, engine:"youdao" },
+    { id:"gentle", n:"🌸 温柔女声", pitch:1.15, rate:.9, engine:"system" },
+    { id:"lively", n:"🎀 活泼少女", pitch:1.45, rate:1.05, engine:"system" },
+    { id:"cute",   n:"🧸 可爱童声", pitch:1.8,  rate:1.0, engine:"system" },
+    { id:"steady", n:"🎩 沉稳男声", pitch:.75,  rate:.88, engine:"system" },
+    { id:"sunny",  n:"☀️ 阳光少年", pitch:1.0,  rate:1.02, engine:"system" },
+    { id:"anchor", n:"📺 播音腔",   pitch:.95,  rate:.95, engine:"system" },
+    { id:"soft",   n:"🌙 轻声细语", pitch:1.25, rate:.78, engine:"system" },
+    { id:"story",  n:"📖 讲故事",   pitch:1.05, rate:.82, engine:"system" }
   ];
+  var speakEl = null;
   function speakText(text){
+    if (cfg.engine === "baidu" || cfg.engine === "youdao"){
+      if (speakEl) speakEl.pause();
+      var chunks = [];
+      var rest = text;
+      while (rest.length > 90){ chunks.push(rest.slice(0,90)); rest = rest.slice(90); }
+      if (rest) chunks.push(rest);
+      var idx = 0;
+      (function next(){
+        if (idx >= chunks.length) return;
+        var spd = Math.max(3, Math.min(8, Math.round(cfg.rate * 5)));
+        speakEl = new Audio(cfg.engine === "baidu"
+          ? "https://fanyi.baidu.com/gettts?lan=zh&spd=" + spd + "&source=web&text=" + encodeURIComponent(chunks[idx])
+          : "https://dict.youdao.com/dictvoice?le=zh&audio=" + encodeURIComponent(chunks[idx]));
+        speakEl.onended = function(){ idx++; next(); };
+        speakEl.onerror = function(){ idx++; next(); };
+        speakEl.play().catch(function(){});
+      })();
+      return;
+    }
     if (!window.speechSynthesis){ alert("这个浏览器不支持语音朗读哦"); return; }
     speechSynthesis.cancel();
     var u = new SpeechSynthesisUtterance(text);
@@ -901,7 +924,7 @@
     if (cfg.music !== "auto") q.set("music", cfg.music);
     if (cfg.icon) q.set("icon", cfg.icon);
     if (cfg.audio){ q.set("audio", cfg.audio); if (cfg.song) q.set("song", cfg.song); }
-    q.set("vp", cfg.vp); q.set("pitch", cfg.pitch); q.set("rate", cfg.rate);
+    q.set("vp", cfg.vp); q.set("engine", cfg.engine); q.set("pitch", cfg.pitch); q.set("rate", cfg.rate);
     if (cfg.voice) q.set("voice", cfg.voice);
     if (photoInput.value.trim()) q.set("photo", photoInput.value.trim());
     if (f.to) q.set("to", f.to);
@@ -997,14 +1020,28 @@
     if (!kw){ box.innerHTML = '<p class="hint">先输入歌名或歌手哦</p>'; return; }
     box.innerHTML = '<p class="hint">🔍 搜索中…</p>';
     function query(country){
-      return fetch("https://itunes.apple.com/search?term=" + encodeURIComponent(kw) +
-            "&media=music&entity=song&limit=12&country=" + country)
-        .then(function(r){ return r.json(); })
-        .then(function(d){ return (d.results || []).filter(function(x){ return x.previewUrl; }); })
-        .catch(function(){ return []; });
+      return new Promise(function(resolve){
+        var cb = "itunesCb" + Math.random().toString(36).slice(2);
+        var script = document.createElement("script");
+        var done = false;
+        function finish(list){
+          if (done) return; done = true;
+          delete window[cb]; script.remove(); resolve(list);
+        }
+        window[cb] = function(d){
+          finish((d.results || []).filter(function(x){ return x.previewUrl; }));
+        };
+        script.onerror = function(){ finish([]); };
+        setTimeout(function(){ finish([]); }, 8000);
+        script.src = "https://itunes.apple.com/search?term=" + encodeURIComponent(kw) +
+          "&media=music&entity=song&limit=12&country=" + country + "&callback=" + cb;
+        document.head.appendChild(script);
+      });
     }
     query("TW").then(function(songs){
       return songs.length ? songs : query("HK");
+    }).then(function(songs){
+      return songs.length ? songs : query("US");
     }).then(function(songs){
       return songs.length ? songs : query("US");
     }).then(function(songs){
@@ -1056,7 +1093,7 @@
     var b = document.createElement("button");
     b.textContent = p.n; b.setAttribute("data-vp", p.id);
     b.addEventListener("click", function(){
-      cfg.vp = p.id; cfg.pitch = p.pitch; cfg.rate = p.rate;
+      cfg.vp = p.id; cfg.pitch = p.pitch; cfg.rate = p.rate; cfg.engine = p.engine || "system";
       syncVoiceUI();
       speakText("你好呀，我是" + p.n.slice(2) + "，祝你天天开心！");
     });
