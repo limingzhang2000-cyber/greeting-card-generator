@@ -210,6 +210,16 @@
   details.adv { margin-top:18px; border:1px dashed rgba(255,255,255,.55); border-radius:14px; padding:12px 14px; }
   details.adv summary { cursor:pointer; font-weight:700; font-size:14.5px; padding:4px 0; }
   .bigbtn { font-size:19px; padding:17px 0; border-radius:16px; }
+  .song { display:flex; align-items:center; gap:10px; background:rgba(255,255,255,.92); color:#333;
+          border-radius:12px; padding:8px 10px; margin-top:8px; }
+  .song img { width:44px; height:44px; border-radius:8px; }
+  .song .si { flex:1; min-width:0; }
+  .song .st { font-weight:700; font-size:14px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .song .sa { font-size:12px; color:#888; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .song button { border:none; border-radius:999px; padding:8px 14px; font-weight:700; cursor:pointer;
+                 font-family:inherit; background:#eee; color:#333; }
+  .song button.pick { background:linear-gradient(135deg,#ff8fab,#e75480); color:#fff; }
+  .song.picked { outline:3px solid #ffd700; }
   #musicBtn { position:fixed; top:16px; right:16px; z-index:60; width:46px; height:46px; border-radius:50%;
               border:1px solid rgba(255,255,255,.6); background:rgba(0,0,0,.25); color:#fff; font-size:20px;
               cursor:pointer; display:none; }
@@ -283,10 +293,23 @@
           <div>
             <label>🎵 音乐</label>
             <select id="inMusic">
+              <option value="auto">🤖 自动配乐（推荐）</option>
               <option value="theme">跟随主题</option><option value="happy">欢快</option>
               <option value="soft">抒情</option><option value="birthday">生日歌</option>
+              <option value="gufeng">古风</option><option value="piano">钢琴感</option>
+              <option value="electronic">电子感</option>
               <option value="none">不要音乐</option>
             </select>
+            <p class="hint" id="musicHint" style="text-align:left"></p>
+            <label>🔍 搜歌（想放什么歌就搜什么）</label>
+            <div style="display:flex;gap:8px">
+              <input id="songSearch" placeholder="歌名或歌手，例如：周杰伦" style="flex:1">
+              <button class="btn" id="songSearchBtn" style="width:auto;margin-top:0;padding:0 20px">搜索</button>
+            </div>
+            <div id="songResults"></div>
+            <label>🎧 或粘贴自己的音频链接（mp3 直链）</label>
+            <input id="inAudio" placeholder="https://… .mp3">
+            <p class="hint" id="audioHint" style="text-align:left"></p>
           </div>
         </div>
         <label>🏷️ 大图标贴纸</label>
@@ -348,10 +371,29 @@
     sunset:["🌇","🧡","✨","🕊️"], mint:["🍃","🌿","✨","🦋"], dark:["✨","⭐","🌙","💫"]
   };
   var MUSIC = {
-    happy:[523,659,784,1047,784,880,1047,1319],
-    soft:[440,523,659,523,587,440,392,440],
-    birthday:[523,523,587,523,698,659,523,523,587,523,784,698]
+    happy:    { notes:[523,659,784,1047,784,880,1047,1319], tempo:400, wave:"sine",     name:"欢快" },
+    soft:     { notes:[440,523,659,523,587,440,392,440],   tempo:560, wave:"sine",     name:"抒情" },
+    birthday: { notes:[523,523,587,523,698,659,523,523,587,523,784,698], tempo:440, wave:"triangle", name:"生日歌" },
+    gufeng:   { notes:[523,587,659,784,880,784,659,587,523,587], tempo:520, wave:"triangle", name:"古风" },
+    piano:    { notes:[659,784,880,784,659,587,523,587],   tempo:500, wave:"triangle", name:"钢琴感" },
+    electronic:{ notes:[440,440,659,440,784,659,880,784],   tempo:300, wave:"square",   name:"电子感" }
   };
+  function resolveMusic(){
+    if (cfg.music !== "auto") return MUSIC[cfg.music] ||
+      { notes: THEMES[cfg.t].notes, tempo:460, wave:"sine", name:"主题音乐" };
+    var byTheme = { newyear:"gufeng", love:"soft", birthday:"birthday",
+                    wedding:"piano", grad:"soft", xmas:"happy" };
+    var pick = byTheme[cfg.t] || "happy";
+    if (cfg.mode === "scratch" || cfg.mode === "gift") pick = cfg.t === "birthday" ? "birthday" : "happy";
+    if (cfg.bg === "dark") pick = "electronic";
+    if (cfg.bg === "starry" && cfg.t === "love") pick = "piano";
+    return MUSIC[pick];
+  }
+  function musicHintText(){
+    return cfg.music === "auto"
+      ? "🤖 已自动配乐：" + resolveMusic().name + "（按样式和玩法智能匹配）"
+      : "";
+  }
   var TEMPLATES = {
     newyear: ["新的一年，愿你暴富暴美，烦恼清零！","马到成功，福气满满，岁岁平安。","愿所有美好都如期而至，新年快乐！"],
     love: ["遇见你，是我这辈子最幸运的事。","往后余生，风雪是你，平淡是你。","我爱你，不止今天，是每一天。"],
@@ -367,9 +409,11 @@
     skin: params.get("skin") || "gold",
     bg: params.get("bg") || "theme",
     font: params.get("font") || "default",
-    music: params.get("music") || "theme",
+    music: params.get("music") || "auto",
     photo: params.get("photo") || "",
-    icon: params.get("icon") || ""
+    icon: params.get("icon") || "",
+    audio: params.get("audio") || "",
+    song: params.get("song") || ""
   };
   if (!THEMES[cfg.t]) cfg.t = "newyear";
   function applyLook(){
@@ -406,29 +450,41 @@
 
   /* music */
   var audioCtx = null, musicTimer = null, musicOn = false;
+  var audioEl = null;
   function playMusic(){
+    if (cfg.audio){
+      if (!audioEl || audioEl.src !== cfg.audio){
+        audioEl = new Audio(cfg.audio); audioEl.loop = true;
+      }
+      audioEl.play().catch(function(){});
+      musicOn = true;
+      var b = document.getElementById("musicBtn");
+      b.style.display = "block"; b.classList.add("spin"); b.textContent = "🎵";
+      return;
+    }
     if (cfg.music === "none") return;
     if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
     if (audioCtx.state === "suspended") audioCtx.resume();
     stopMusic();
-    var notes = MUSIC[cfg.music] || THEMES[cfg.t].notes, i = 0;
+    var track = resolveMusic(), notes = track.notes, i = 0;
     musicOn = true;
     (function step(){
       if (!musicOn) return;
       var o = audioCtx.createOscillator(), g = audioCtx.createGain();
-      o.type = "sine"; o.frequency.value = notes[i % notes.length];
+      o.type = track.wave; o.frequency.value = notes[i % notes.length];
       g.gain.setValueAtTime(.0001, audioCtx.currentTime);
       g.gain.exponentialRampToValueAtTime(.14, audioCtx.currentTime + .06);
       g.gain.exponentialRampToValueAtTime(.0001, audioCtx.currentTime + .85);
       o.connect(g); g.connect(audioCtx.destination);
       o.start(); o.stop(audioCtx.currentTime + .9);
-      i++; musicTimer = setTimeout(step, 460);
+      i++; musicTimer = setTimeout(step, track.tempo);
     })();
     var b = document.getElementById("musicBtn");
     b.style.display = "block"; b.classList.add("spin"); b.textContent = "🎵";
   }
   function stopMusic(){
     musicOn = false;
+    if (audioEl) audioEl.pause();
     if (musicTimer) clearTimeout(musicTimer);
     var b = document.getElementById("musicBtn");
     b.classList.remove("spin"); b.textContent = "🔇";
@@ -741,6 +797,7 @@
       b.classList.add("active");
       Object.assign(cfg, p.c);
       applyLook(); syncControls(); renderTpls();
+      document.getElementById("musicHint").textContent = musicHintText();
       var msgEl = document.getElementById("inMsg");
       if (!msgEl.value.trim()) msgEl.value = TEMPLATES[cfg.t][0];
     });
@@ -752,7 +809,10 @@
   [["inSkin","skin"],["inBg","bg"],["inFont","font"],["inMusic","music"]].forEach(function(pair){
     var el = document.getElementById(pair[0]);
     el.value = cfg[pair[1]];
-    el.addEventListener("change", function(){ cfg[pair[1]] = el.value; applyLook(); });
+    el.addEventListener("change", function(){
+      cfg[pair[1]] = el.value; applyLook();
+      document.getElementById("musicHint").textContent = musicHintText();
+    });
   });
   var photoInput = document.getElementById("inPhoto");
   photoInput.addEventListener("input", function(){
@@ -773,6 +833,7 @@
     });
   }
   renderTpls();
+  document.getElementById("musicHint").textContent = musicHintText();
   function readForm(){
     return {
       to: document.getElementById("inTo").value.trim(),
@@ -803,8 +864,9 @@
     if (cfg.skin !== "gold") q.set("skin", cfg.skin);
     if (cfg.bg !== "theme") q.set("bg", cfg.bg);
     if (cfg.font !== "default") q.set("font", cfg.font);
-    if (cfg.music !== "theme") q.set("music", cfg.music);
+    if (cfg.music !== "auto") q.set("music", cfg.music);
     if (cfg.icon) q.set("icon", cfg.icon);
+    if (cfg.audio){ q.set("audio", cfg.audio); if (cfg.song) q.set("song", cfg.song); }
     if (photoInput.value.trim()) q.set("photo", photoInput.value.trim());
     if (f.to) q.set("to", f.to);
     if (f.msg) q.set("msg", f.msg);
@@ -881,6 +943,60 @@
     var done = function(){ document.getElementById("copyTextBtn").textContent = "文案已复制 ✓"; };
     if (navigator.clipboard) navigator.clipboard.writeText(text).then(done, done);
     else done();
+  });
+  /* song search (iTunes preview API) */
+  var previewEl = null;
+  function setAudio(url, label){
+    cfg.audio = url; cfg.song = label || "";
+    document.getElementById("audioHint").textContent = url
+      ? "🎵 已选音乐：" + (label || "自定义音频") + "（拆开贺卡时自动播放）" : "";
+    document.getElementById("musicHint").textContent = url ? "" : musicHintText();
+  }
+  document.getElementById("inAudio").addEventListener("input", function(){
+    setAudio(this.value.trim(), "");
+  });
+  function searchSongs(){
+    var kw = document.getElementById("songSearch").value.trim();
+    var box = document.getElementById("songResults");
+    if (!kw){ box.innerHTML = '<p class="hint">先输入歌名或歌手哦</p>'; return; }
+    box.innerHTML = '<p class="hint">🔍 搜索中…</p>';
+    fetch("https://itunes.apple.com/search?term=" + encodeURIComponent(kw) +
+          "&media=music&entity=song&limit=12&country=CN")
+      .then(function(r){ return r.json(); })
+      .then(function(data){
+        var songs = (data.results || []).filter(function(x){ return x.previewUrl; });
+        if (!songs.length){ box.innerHTML = '<p class="hint">没搜到，换个关键词试试</p>'; return; }
+        box.innerHTML = "";
+        songs.forEach(function(song){
+          var label = song.trackName + " - " + song.artistName;
+          var div = document.createElement("div");
+          div.className = "song" + (cfg.audio === song.previewUrl ? " picked" : "");
+          div.innerHTML = '<img src="' + song.artworkUrl60 + '" alt="">' +
+            '<div class="si"><div class="st"></div><div class="sa"></div></div>' +
+            '<button class="try">▶ 试听</button><button class="pick">用这首</button>';
+          div.querySelector(".st").textContent = song.trackName;
+          div.querySelector(".sa").textContent = song.artistName;
+          div.querySelector(".try").addEventListener("click", function(){
+            if (previewEl) previewEl.pause();
+            previewEl = new Audio(song.previewUrl);
+            previewEl.play().catch(function(){});
+          });
+          div.querySelector(".pick").addEventListener("click", function(){
+            box.querySelectorAll(".song").forEach(function(x){ x.classList.remove("picked"); });
+            div.classList.add("picked");
+            setAudio(song.previewUrl, label);
+            if (previewEl) previewEl.pause();
+            previewEl = new Audio(song.previewUrl);
+            previewEl.play().catch(function(){});
+          });
+          box.appendChild(div);
+        });
+      })
+      .catch(function(){ box.innerHTML = '<p class="hint">搜索失败，检查网络再试</p>'; });
+  }
+  document.getElementById("songSearchBtn").addEventListener("click", searchSongs);
+  document.getElementById("songSearch").addEventListener("keydown", function(e){
+    if (e.key === "Enter") searchSongs();
   });
   document.getElementById("copyBtn").addEventListener("click", function(){
     var input = document.getElementById("outLink");
