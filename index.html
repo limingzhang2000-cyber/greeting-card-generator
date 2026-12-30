@@ -962,11 +962,18 @@
     var box = document.getElementById("songResults");
     if (!kw){ box.innerHTML = '<p class="hint">先输入歌名或歌手哦</p>'; return; }
     box.innerHTML = '<p class="hint">🔍 搜索中…</p>';
-    fetch("https://itunes.apple.com/search?term=" + encodeURIComponent(kw) +
-          "&media=music&entity=song&limit=12&country=CN")
-      .then(function(r){ return r.json(); })
-      .then(function(data){
-        var songs = (data.results || []).filter(function(x){ return x.previewUrl; });
+    function query(country){
+      return fetch("https://itunes.apple.com/search?term=" + encodeURIComponent(kw) +
+            "&media=music&entity=song&limit=12&country=" + country)
+        .then(function(r){ return r.json(); })
+        .then(function(d){ return (d.results || []).filter(function(x){ return x.previewUrl; }); })
+        .catch(function(){ return []; });
+    }
+    query("TW").then(function(songs){
+      return songs.length ? songs : query("HK");
+    }).then(function(songs){
+      return songs.length ? songs : query("US");
+    }).then(function(songs){
         if (!songs.length){ box.innerHTML = '<p class="hint">没搜到，换个关键词试试</p>'; return; }
         box.innerHTML = "";
         songs.forEach(function(song){
