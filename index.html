@@ -310,6 +310,17 @@
             <label>🎧 或粘贴自己的音频链接（mp3 直链）</label>
             <input id="inAudio" placeholder="https://… .mp3">
             <p class="hint" id="audioHint" style="text-align:left"></p>
+            <label>🗣️ 听祝福的声音</label>
+            <div class="grid" id="voicePresetGrid"></div>
+            <label>🎙️ 系统音色（你手机自带的）</label>
+            <select id="inVoice"><option value="">自动选择</option></select>
+            <div class="row2">
+              <div><label>🎚️ 音调 <span id="pitchVal"></span></label>
+              <input type="range" id="inPitch" min="0.5" max="2" step="0.05" value="1.1"></div>
+              <div><label>⏩ 语速 <span id="rateVal"></span></label>
+              <input type="range" id="inRate" min="0.5" max="1.5" step="0.05" value="0.92"></div>
+            </div>
+            <button class="btn" id="voiceTestBtn">▶ 试听这个声音</button>
           </div>
         </div>
         <label>🏷️ 大图标贴纸</label>
@@ -413,7 +424,11 @@
     photo: params.get("photo") || "",
     icon: params.get("icon") || "",
     audio: params.get("audio") || "",
-    song: params.get("song") || ""
+    song: params.get("song") || "",
+    vp: params.get("vp") || "gentle",
+    pitch: parseFloat(params.get("pitch") || "1.1"),
+    rate: parseFloat(params.get("rate") || "0.92"),
+    voice: params.get("voice") || ""
   };
   if (!THEMES[cfg.t]) cfg.t = "newyear";
   function applyLook(){
@@ -678,12 +693,29 @@
     burst(); setTimeout(burst, 700); setTimeout(burst, 1500);
     this.textContent = "🎉 祝福已收下，好运+10086";
   });
-  document.getElementById("speakBtn").addEventListener("click", function(){
+  var VOICE_PRESETS = [
+    { id:"gentle", n:"🌸 温柔女声", pitch:1.15, rate:.9 },
+    { id:"lively", n:"🎀 活泼少女", pitch:1.45, rate:1.05 },
+    { id:"cute",   n:"🧸 可爱童声", pitch:1.8,  rate:1.0 },
+    { id:"steady", n:"🎩 沉稳男声", pitch:.75,  rate:.88 },
+    { id:"sunny",  n:"☀️ 阳光少年", pitch:1.0,  rate:1.02 },
+    { id:"anchor", n:"📺 播音腔",   pitch:.95,  rate:.95 },
+    { id:"soft",   n:"🌙 轻声细语", pitch:1.25, rate:.78 },
+    { id:"story",  n:"📖 讲故事",   pitch:1.05, rate:.82 }
+  ];
+  function speakText(text){
     if (!window.speechSynthesis){ alert("这个浏览器不支持语音朗读哦"); return; }
     speechSynthesis.cancel();
-    var u = new SpeechSynthesisUtterance(cardData.to + "，" + cardData.msg + (cardData.from ? "。" + cardData.from : ""));
-    u.lang = "zh-CN"; u.rate = .92; u.pitch = 1.1;
+    var u = new SpeechSynthesisUtterance(text);
+    u.lang = "zh-CN"; u.pitch = cfg.pitch; u.rate = cfg.rate;
+    var voices = speechSynthesis.getVoices();
+    var chosen = voices.filter(function(v){ return v.voiceURI === cfg.voice; })[0] ||
+      voices.filter(function(v){ return /zh|Chinese|中文/i.test(v.lang + v.name); })[0];
+    if (chosen) u.voice = chosen;
     speechSynthesis.speak(u);
+  }
+  document.getElementById("speakBtn").addEventListener("click", function(){
+    speakText(cardData.to + "，" + cardData.msg + (cardData.from ? "。" + cardData.from : ""));
   });
   document.getElementById("posterBtn").addEventListener("click", function(){
     var c = document.createElement("canvas"); c.width = 750; c.height = 1000;
@@ -869,6 +901,8 @@
     if (cfg.music !== "auto") q.set("music", cfg.music);
     if (cfg.icon) q.set("icon", cfg.icon);
     if (cfg.audio){ q.set("audio", cfg.audio); if (cfg.song) q.set("song", cfg.song); }
+    q.set("vp", cfg.vp); q.set("pitch", cfg.pitch); q.set("rate", cfg.rate);
+    if (cfg.voice) q.set("voice", cfg.voice);
     if (photoInput.value.trim()) q.set("photo", photoInput.value.trim());
     if (f.to) q.set("to", f.to);
     if (f.msg) q.set("msg", f.msg);
@@ -1007,6 +1041,57 @@
   document.getElementById("songSearch").addEventListener("keydown", function(e){
     if (e.key === "Enter") searchSongs();
   });
+  /* voice picker */
+  var vpGrid = document.getElementById("voicePresetGrid");
+  function syncVoiceUI(){
+    vpGrid.querySelectorAll("button").forEach(function(b){
+      b.classList.toggle("active", b.getAttribute("data-vp") === cfg.vp);
+    });
+    document.getElementById("inPitch").value = cfg.pitch;
+    document.getElementById("inRate").value = cfg.rate;
+    document.getElementById("pitchVal").textContent = cfg.pitch.toFixed(2);
+    document.getElementById("rateVal").textContent = cfg.rate.toFixed(2);
+  }
+  VOICE_PRESETS.forEach(function(p){
+    var b = document.createElement("button");
+    b.textContent = p.n; b.setAttribute("data-vp", p.id);
+    b.addEventListener("click", function(){
+      cfg.vp = p.id; cfg.pitch = p.pitch; cfg.rate = p.rate;
+      syncVoiceUI();
+      speakText("你好呀，我是" + p.n.slice(2) + "，祝你天天开心！");
+    });
+    vpGrid.appendChild(b);
+  });
+  function loadVoices(){
+    if (!window.speechSynthesis) return;
+    var sel = document.getElementById("inVoice");
+    var zh = speechSynthesis.getVoices().filter(function(v){
+      return /zh|Chinese|中文/i.test(v.lang + v.name);
+    });
+    sel.innerHTML = '<option value="">自动选择</option>';
+    zh.forEach(function(v){
+      var o = document.createElement("option");
+      o.value = v.voiceURI; o.textContent = v.name + "（" + v.lang + "）";
+      sel.appendChild(o);
+    });
+    sel.value = cfg.voice;
+  }
+  if (window.speechSynthesis){
+    loadVoices();
+    speechSynthesis.onvoiceschanged = loadVoices;
+  }
+  document.getElementById("inVoice").addEventListener("change", function(){ cfg.voice = this.value; });
+  document.getElementById("inPitch").addEventListener("input", function(){
+    cfg.pitch = parseFloat(this.value); cfg.vp = "custom"; syncVoiceUI();
+  });
+  document.getElementById("inRate").addEventListener("input", function(){
+    cfg.rate = parseFloat(this.value); cfg.vp = "custom"; syncVoiceUI();
+  });
+  document.getElementById("voiceTestBtn").addEventListener("click", function(){
+    var f = readForm();
+    speakText((f.to || "小明") + "，" + (f.msg || "祝你天天开心，万事如意！"));
+  });
+  syncVoiceUI();
   document.getElementById("copyBtn").addEventListener("click", function(){
     var input = document.getElementById("outLink");
     input.select();
