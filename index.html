@@ -225,6 +225,37 @@
               cursor:pointer; display:none; }
   #musicBtn.spin { animation:spin 4s linear infinite; }
   @keyframes spin { to{transform:rotate(360deg)} }
+
+  /* ===== UI fix & polish v2 ===== */
+  html,body{max-width:100%;overflow-x:hidden}
+  *,*::before,*::after{min-width:0}
+  img{max-width:100%}
+  .wrap{width:100%;padding:26px 14px 56px}
+  .panel{padding:18px 16px;border-radius:22px}
+  input,textarea,select{max-width:100%;font-size:16px;border-radius:14px}
+  .row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .row2>div{min-width:0}
+  .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+  .grid button{padding:12px 2px;font-size:13px;line-height:1.35;word-break:break-all;white-space:normal}
+  #voicePresetGrid{grid-template-columns:repeat(2,1fr)}
+  #voicePresetGrid button{font-size:14.5px;padding:14px 4px}
+  #stickerGrid{grid-template-columns:repeat(4,1fr)}
+  .presets{grid-template-columns:1fr 1fr}
+  .preset{min-height:96px}
+  details.adv{padding:14px 12px;overflow:hidden}
+  details.adv summary{font-size:15px}
+  .song{max-width:100%}
+  .song img{flex:0 0 44px}
+  .song button{flex:0 0 auto;padding:8px 11px;font-size:13px}
+  .song .si{flex:1 1 auto}
+  label{font-size:14px}
+  .steps div{font-size:12.5px;padding:8px 2px}
+  h1{font-size:27px}
+  @media (max-width:380px){
+    .grid{grid-template-columns:repeat(2,1fr)}
+    #stickerGrid{grid-template-columns:repeat(4,1fr)}
+    .song button{padding:7px 8px}
+  }
 </style>
 </head>
 <body class="theme-newyear">
