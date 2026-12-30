@@ -1020,26 +1020,17 @@
     if (!kw){ box.innerHTML = '<p class="hint">先输入歌名或歌手哦</p>'; return; }
     box.innerHTML = '<p class="hint">🔍 搜索中…</p>';
     function query(country){
-      return new Promise(function(resolve){
-        var cb = "itunesCb" + Math.random().toString(36).slice(2);
-        var script = document.createElement("script");
-        var done = false;
-        function finish(list){
-          if (done) return; done = true;
-          delete window[cb]; script.remove(); resolve(list);
-        }
-        window[cb] = function(d){
-          finish((d.results || []).filter(function(x){ return x.previewUrl; }));
-        };
-        script.onerror = function(){ finish([]); };
-        setTimeout(function(){ finish([]); }, 8000);
-        script.src = "https://itunes.apple.com/search?term=" + encodeURIComponent(kw) +
-          "&media=music&entity=song&limit=12&country=" + country + "&callback=" + cb;
-        document.head.appendChild(script);
-      });
+      var url = "https://itunes.apple.com/search?term=" + encodeURIComponent(kw) +
+        "&media=music&entity=song&limit=12&country=" + country;
+      return fetch(url)
+        .then(function(r){ return r.json(); })
+        .then(function(d){ return (d.results || []).filter(function(x){ return x.previewUrl; }); })
+        .catch(function(){ return []; });
     }
     query("TW").then(function(songs){
       return songs.length ? songs : query("HK");
+    }).then(function(songs){
+      return songs.length ? songs : query("US");
     }).then(function(songs){
       return songs.length ? songs : query("US");
     }).then(function(songs){
